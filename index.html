@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Auction · Live</title>
+<meta name="description" content="Live auction scoreboard: current player number, sold or unsold, team squads and balances.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#eef2fb;--card:#ffffff;--ink:#0f1b3d;--mut:#64708f;--line:#e0e6f5;--tile:#f3f6fd;--blue:#2f55b5;--gold:#e8b94a;--red:#d63a3a;--green:#0a8a55;--amber:#b9801a;--sh:0 10px 30px rgba(20,35,79,.10);color-scheme:light;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a1125;--card:#131d3a;--ink:#eaf0ff;--mut:#97a3c4;--line:#233057;--tile:#1a264d;--blue:#7ea2ff;--red:#ff7a7a;--green:#34d399;--amber:#f0bf55;--sh:0 10px 30px rgba(0,0,0,.4);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a1125;--card:#131d3a;--ink:#eaf0ff;--mut:#97a3c4;--line:#233057;--tile:#1a264d;--blue:#7ea2ff;--red:#ff7a7a;--green:#34d399;--amber:#f0bf55;--sh:0 10px 30px rgba(0,0,0,.4);color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#0b1736;z-index:60}
+.wrap{max-width:1200px;margin:0 auto;padding:14px 16px 60px}
+h1,h2,.big,.amt{font-family:Sora,Inter,system-ui,sans-serif}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:6px 2px 14px}
+.top h1{margin:0;font-size:clamp(22px,4vw,32px);letter-spacing:-.6px}.top small{color:var(--mut);display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin-top:2px}
+.conn{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--mut);padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.conn i{width:9px;height:9px;border-radius:50%;background:#8a94b4}.conn.on i{background:#34d399;box-shadow:0 0 8px #34d399;animation:pl 1.6s infinite}.conn.off i{background:var(--red)}
+@keyframes pl{50%{opacity:.35}}
+.tbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 11px;cursor:pointer;font-size:14px}
+
+/* live banner */
+.hero{position:relative;overflow:hidden;border-radius:30px;padding:26px 22px;color:#fff;text-align:center;background:linear-gradient(130deg,#070e26,#13286b 55%,#2f55b5);box-shadow:var(--sh);transition:background .5s}
+.hero::before{content:"";position:absolute;width:420px;height:420px;right:-120px;top:-160px;border-radius:50%;background:radial-gradient(circle,rgba(245,184,46,.35),transparent 65%);pointer-events:none}
+.hero.sold{background:linear-gradient(130deg,#2a0b10,#8e1f2e 55%,#d63a3a)}
+.hero.unsold{background:linear-gradient(130deg,#2a1f08,#7a5412 55%,#c8932b)}
+.hero>*{position:relative}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.32em;color:#f5d27a;text-transform:uppercase}
+.big{font-size:clamp(84px,22vw,170px);font-weight:800;line-height:1;margin:8px 0 6px;background:linear-gradient(120deg,#fff,#ffe9a8 55%,#fff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 26px rgba(245,184,46,.45))}
+.big.pop{animation:pop .7s cubic-bezier(.2,1.5,.4,1)}@keyframes pop{from{transform:scale(.4) rotate(-8deg);opacity:0}}
+.chip{display:inline-block;padding:9px 22px;border-radius:999px;font-weight:900;letter-spacing:.2em;font-size:clamp(14px,2.4vw,20px);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3)}
+.hero.sold .chip{background:#fff;color:#c4202f;border-color:#fff;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.hero.unsold .chip{background:#ffd978;color:#4a2f00;border-color:#ffd978;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.sub{margin-top:14px;font-size:clamp(16px,3vw,22px);font-weight:700}.sub b{color:#ffe9a8}
+.amt{font-size:clamp(30px,7vw,52px);font-weight:800;margin-top:4px;text-shadow:0 0 28px rgba(255,255,255,.3)}
+.spinr{width:86px;height:86px;margin:14px auto 8px;border-radius:50%;border:7px solid rgba(255,255,255,.2);border-top-color:#f5d27a;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 6px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+.st{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px;box-shadow:var(--sh)}
+.st small{display:block;color:var(--mut);font-size:12px;font-weight:600}.st b{display:block;font-family:Sora,Inter,sans-serif;font-size:clamp(24px,5vw,34px);margin-top:2px}
+.ul{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mut)}
+.ul span.n{padding:4px 9px;border-radius:99px;background:color-mix(in srgb,var(--amber) 18%,var(--card));color:var(--amber);font-weight:800}
+
+/* teams */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 2px 12px}
+.bar h2{margin:0;font-size:22px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}
+.ctl input,.ctl select{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:9px 14px;font:600 14px Inter,sans-serif;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.team{position:relative;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:18px;box-shadow:var(--sh);overflow:hidden;transition:transform .3s,box-shadow .4s,border-color .4s}
+.team::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,var(--g1,#2f55b5),var(--g2,#e8b94a))}
+.team.hot{border-color:var(--gold);box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 35%,transparent),var(--sh);animation:hot 2.2s ease-out}
+@keyframes hot{from{transform:scale(1.03)}}
+.th{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.th h3{margin:0;font-family:Sora,Inter,sans-serif;font-size:18px;line-height:1.2;word-break:break-word}
+.th small{color:var(--mut);font-size:12px}
+.pill{flex:none;font-size:12px;font-weight:800;padding:5px 10px;border-radius:99px;background:var(--tile);color:var(--ink)}
+.pill.full{background:color-mix(in srgb,var(--green) 16%,var(--card));color:var(--green)}
+.meter{height:7px;border-radius:9px;background:var(--line);overflow:hidden;margin:12px 0}.meter i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--g1,#2f55b5),#1fb985);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--tile);border-radius:14px;padding:9px 10px}.tile small{display:block;font-size:11px;color:var(--mut);font-weight:600}.tile b{display:block;font-size:15px;margin-top:2px}
+.red{color:var(--red)}.grn{color:var(--green)}
+.pl{margin:12px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.pl li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.pl li:last-child{border-bottom:0}
+.pn{min-width:38px;text-align:center;font-weight:800;font-size:12px;padding:4px 8px;border-radius:99px;background:color-mix(in srgb,var(--blue) 16%,var(--card));color:var(--blue)}
+.pm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pa{font-weight:800}
+.none{margin:12px 0 0;padding:14px;text-align:center;color:var(--mut);font-size:13px;border:1px dashed var(--line);border-radius:14px}
+.more{margin:8px 2px 0;font-size:12px;color:var(--mut);text-align:center}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 10px}
+.foot{margin-top:30px;text-align:center;color:var(--mut);font-size:12px}
+.cf{position:fixed;top:-20px;width:9px;height:14px;z-index:200;pointer-events:none;animation:fall 1.7s linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>Auction · Live</h1><small>made by Alwin</small></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="conn" id="conn"><i></i><span id="connt">Connecting…</span></span>
+      <button class="tbtn" id="theme" aria-label="Toggle theme">🌓</button>
+    </div>
+  </div>
+
+  <section class="hero" id="hero" aria-live="polite"></section>
+
+  <section class="stats" id="stats"></section>
+  <div class="ul" id="ul"></div>
+
+  <div class="bar">
+    <h2>Teams</h2>
+    <div class="ctl">
+      <input id="q" type="search" placeholder="Search team or player" aria-label="Search team or player">
+      <select id="sort" aria-label="Sort teams">
+        <option value="order">Team order</option>
+        <option value="bal">Highest balance</option>
+        <option value="need">Most players needed</option>
+        <option value="spent">Most spent</option>
+      </select>
+    </div>
+  </div>
+  <section class="grid" id="teams"></section>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+const SB_URL='https://ygxuymzvimwxztowmyem.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlneHV5bXp2aW13eHp0b3dteWVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1NzgyODgsImV4cCI6MjExMzE1NDI4OH0.NaVtYP_UfLaaEjLUq7pmzq1RA1VoQIT8QP6UW3kYRVU';
+const $=s=>document.querySelector(s);
+const fmt=n=>'₹'+(Number(n)||0).toLocaleString('en-IN');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let D=null, prev=null, lastAt=0, hotTeam=null, hotTimer=null;
+
+/* ---------- theme ---------- */
+$('#theme').onclick=()=>{const r=document.documentElement,d=getComputedStyle(r).colorScheme==='dark';r.dataset.theme=d?'light':'dark'};
+
+/* ---------- banner ---------- */
+function heroHTML(d){
+  if(!d||d.v!==2)return `<div class="eyebrow">Live auction</div><div class="big" style="font-size:clamp(44px,12vw,90px)">Starting soon</div><div class="chip">WAITING FOR THE ADMIN</div>`;
+  if(d.spinning)return `<div class="eyebrow">Wheel is spinning</div><div class="spinr"></div><div class="chip">SPINNING…</div>`;
+  const c=d.cur;
+  if(!c)return `<div class="eyebrow">Next player</div><div class="big" style="font-size:clamp(48px,13vw,100px)">Get ready</div><div class="chip">WAITING FOR NEXT SPIN</div>`;
+  if(c.status==='sold')return `<div class="eyebrow">Spin number</div><div class="big" id="bn">${esc(c.no)}</div><div class="chip">SOLD</div>
+    <div class="sub">${c.name?esc(c.name)+' → ':''}<b>${esc(c.team)}</b></div><div class="amt">${fmt(c.amt)}</div>`;
+  if(c.status==='unsold')return `<div class="eyebrow">Spin number</div><div class="big" id="bn">${esc(c.no)}</div><div class="chip">UNSOLD</div><div class="sub">No team took this player</div>`;
+  return `<div class="eyebrow">Spin number</div><div class="big" id="bn">${esc(c.no)}</div><div class="chip">ON THE BLOCK</div><div class="sub">Bidding in progress</div>`;
+}
+function stateKey(d){return !d||d.v!==2?'x':d.spinning?'spin':!d.cur?'none':d.cur.no+':'+d.cur.status+':'+d.cur.team+':'+d.cur.amt}
+
+function confetti(){for(let i=0;i<46;i++){const c=document.createElement('i');c.className='cf';c.style.left=Math.random()*100+'vw';c.style.background='hsl('+Math.random()*360+' 85% 60%)';c.style.animationDelay=Math.random()*.6+'s';document.body.append(c);setTimeout(()=>c.remove(),2600)}}
+
+/* ---------- stats ---------- */
+function statsHTML(d){
+  if(!d||d.v!==2)return '';
+  return [['Players remaining',d.remaining],['Sold',d.sold],['Unsold',d.unsold],['Players still needed',d.needed]]
+    .map(([l,v])=>`<div class="st"><small>${l}</small><b>${v}</b></div>`).join('');
+}
+function unsoldHTML(d){
+  if(!d||d.v!==2||!d.unsoldList||!d.unsoldList.length)return '';
+  return '<b>Unsold numbers:</b> '+d.unsoldList.map(n=>`<span class="n">#${esc(n)}</span>`).join('');
+}
+
+/* ---------- teams ---------- */
+function teamHTML(t,d,hot){
+  const size=d.squad||11, pct=Math.min(100,t.cnt/size*100), full=t.need<=0;
+  const rows=(t.pl||[]).map(p=>`<li><span class="pn">#${esc(p.no)}</span><span class="pm">${esc(p.name)}</span><span class="pa">${fmt(p.amt)}</span></li>`).join('');
+  return `<article class="team${hot?' hot':''}" style="--g1:${esc(t.c1||'#2f55b5')};--g2:${esc(t.c2||'#e8b94a')}">
+    <div class="th"><div><h3>${esc(t.name)}</h3><small>Team ${t.i+1}</small></div><span class="pill${full?' full':''}">${full?'Squad full':t.cnt+' / '+size}</span></div>
+    <div class="meter"><i style="width:${pct}%"></i></div>
+    <div class="tiles">
+      <div class="tile"><small>Players needed</small><b>${Math.max(0,t.need)}</b></div>
+      <div class="tile"><small>Balance</small><b class="grn">${fmt(t.bal)}</b></div>
+      <div class="tile"><small>Spent</small><b class="red">${fmt(t.spent)}</b></div>
+    </div>
+    ${rows?`<ul class="pl">${rows}</ul>`:'<div class="none">No players bought yet</div>'}
+    ${!full&&t.max!=null?`<p class="more">Max next bid ${fmt(t.max)}</p>`:''}
+  </article>`;
+}
+function renderTeams(){
+  const box=$('#teams');
+  if(!D||D.v!==2||!D.teams){box.innerHTML='<div class="empty">Team details will appear here once the auction starts.</div>';return}
+  const q=$('#q').value.trim().toLowerCase(), sort=$('#sort').value;
+  let list=D.teams.slice();
+  if(q)list=list.filter(t=>t.name.toLowerCase().includes(q)||(t.pl||[]).some(p=>String(p.name).toLowerCase().includes(q)||String(p.no)===q||('#'+p.no)===q));
+  const by={bal:(a,b)=>b.bal-a.bal,need:(a,b)=>b.need-a.need,spent:(a,b)=>b.spent-a.spent};
+  if(by[sort])list.sort(by[sort]);
+  box.innerHTML=list.length?list.map(t=>teamHTML(t,D,t.i===hotTeam)).join(''):'<div class="empty">No team or player matches your search.</div>';
+}
+
+/* ---------- main render ---------- */
+function render(d){
+  const k0=stateKey(prev), k1=stateKey(d);
+  D=d; lastAt=Date.now();
+  const hero=$('#hero');
+  if(k0!==k1||!hero.innerHTML){
+    hero.className='hero'+(d&&d.v===2&&!d.spinning&&d.cur?(d.cur.status==='sold'?' sold':d.cur.status==='unsold'?' unsold':''):'');
+    hero.innerHTML=heroHTML(d);
+    const bn=$('#bn');if(bn&&prev&&k0!==k1)bn.classList.add('pop');
+    if(d&&d.v===2&&d.cur&&d.cur.status==='sold'&&k0!==k1){
+      confetti();
+      const t=(d.teams||[]).find(t=>t.name===d.cur.team);
+      if(t){hotTeam=t.i;clearTimeout(hotTimer);hotTimer=setTimeout(()=>{hotTeam=null;renderTeams()},9000)}
+    }
+  }
+  $('#stats').innerHTML=statsHTML(d);
+  $('#ul').innerHTML=unsoldHTML(d);
+  renderTeams();
+  prev=d; tickFoot();
+}
+function tickFoot(){
+  if(!lastAt)return;
+  const s=Math.max(0,Math.round((Date.now()-lastAt)/1000));
+  $('#foot').textContent=D&&D.ts?'Last update from the auction desk: '+new Date(D.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · checked '+(s<5?'just now':s+'s ago'):'';
+}
+setInterval(tickFoot,2000);
+$('#q').oninput=renderTeams;$('#sort').onchange=renderTeams;
+
+/* ---------- data: first load + realtime + safety poll ---------- */
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+function conn(on,t){const c=$('#conn');c.classList.toggle('on',on);c.classList.toggle('off',!on);$('#connt').textContent=t}
+async function load(){
+  try{
+    const {data,error}=await sb.from('auction_state').select('payload,updated_at').eq('id',1).single();
+    if(error)throw error;
+    if(data){const p=data.payload||{};const sig=JSON.stringify([p.ts,p.v]);if(sig!==load.sig){load.sig=sig;render(p)}else{lastAt=Date.now()}}
+    if(!load.rt)conn(true,'Live');
+  }catch(e){conn(false,'Reconnecting…')}
+}
+sb.channel('auction-live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'auction_state'},p=>{
+    const d=p.new&&p.new.payload;if(d){load.sig=JSON.stringify([d.ts,d.v]);render(d)}})
+  .subscribe(s=>{load.rt=s==='SUBSCRIBED';conn(s==='SUBSCRIBED',s==='SUBSCRIBED'?'Live':'Reconnecting…');if(s==='SUBSCRIBED')load()});
+render(null);
+load();
+setInterval(load,7000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+</script>
+</body>
+</html>
